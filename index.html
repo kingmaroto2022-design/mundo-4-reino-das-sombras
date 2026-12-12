@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mundo 4 - Reino das Sombras</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:12px;background:#070514;color:#f7f3ff;font-family:system-ui,Arial,sans-serif}main{width:min(960px,100%)}header{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}h1{margin:0;font-size:clamp(20px,4vw,30px);color:#dfbfff}.stats{display:flex;gap:7px}.pill{padding:7px 10px;border:1px solid #6b4b91;border-radius:18px;background:#1b1231;font-weight:800}canvas{display:block;width:100%;height:auto;border:4px solid #8d65bd;border-radius:12px;background:#160d2d;image-rendering:pixelated;box-shadow:0 15px 45px #0009}.panel{background:#17102b;border:1px solid #59417a;border-radius:14px;padding:12px 15px;margin-top:10px;line-height:1.45}.muted{color:#d5c6e8;font-size:13px}.buttons{display:flex;gap:9px;flex-wrap:wrap;margin-top:9px}button{border:0;border-radius:10px;padding:10px 15px;background:#dfbaff;color:#251339;font-weight:800;font-size:15px;cursor:pointer}button.secondary{background:#473066;color:#fff}.touch{display:none;grid-template-columns:repeat(3,58px);gap:6px;justify-content:center;margin-top:11px}.touch button{background:#473066;color:#fff;border:1px solid #ba96df;font-size:20px;padding:10px 0;touch-action:none}@media(pointer:coarse){.touch{display:grid}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>🌑 Mundo 4: Reino das Sombras</h1><div class="stats"><div class="pill">VIDA <span id="hp">100</span></div><div class="pill">💎 <span id="crystals">0</span>/24</div><div class="pill">PODER <span id="powerCount">0</span>/4</div></div></header>
+<canvas id="c" width="900" height="500"></canvas>
+<section class="panel"><strong id="msg">Escolha uma fase no lobby sombrio.</strong><div class="muted" id="hint">Mover: ← → ou A/D · Pular: Espaço, ↑ ou W · Ataque: X/K · Usar poder: 1-4</div><div class="buttons"><button id="restart">Lobby / Reiniciar</button><button class="secondary" id="pause">Pausar</button></div><div class="touch"><button data-key="atk">⚔</button><button data-key="up">▲</button><span></span><button data-key="left">◀</button><button data-key="right">▶</button></div></section>
+</main>
+<script>
+(()=>{
+"use strict";
+const cv=document.getElementById('c'),g=cv.getContext('2d'),W=900,H=500;
+const $=id=>document.getElementById(id),msg=$("msg"),hint=$("hint"),crystalsEl=$("crystals"),powerEl=$("powerCount");
+const keys=new Set();
+let frame=0,mode="intro",paused=false,stage=-1,unlocked=0,player,shots=[],enemyShots=[],particles=[],platforms=[],crystals=[],boss,inv=0,crystalCount=0,damageFlash=0;
+
+const stages=[
+ {name:"Aprender Fogo",power:"Fogo",key:"fogo",color:"#ff7a42",boss:null,tip:"Explore o Templo das Cinzas e aprenda o Fogo.",gem:"#ffd166",world:"#7a3847",top:"#c97555",enemy:"#a23a37"},
+ {name:"Boss: Cão de Cinzas",power:"Fogo",key:"fogo",color:"#ff7a42",boss:"Cão de Cinzas",tip:"Use o Fogo aprendido para derrotar o Cão de Cinzas.",gem:"#ffd166",world:"#7a3847",top:"#c97555",enemy:"#a23a37"},
+ {name:"Aprender Gelo",power:"Gelo",key:"gelo",color:"#65d9ff",boss:null,tip:"Explore o Lago Congelado e aprenda o Gelo.",gem:"#9feaff",world:"#31545f",top:"#8cd0df",enemy:"#315f78"},
+ {name:"Boss: Tritão Sombrio",power:"Gelo",key:"gelo",color:"#65d9ff",boss:"Tritão Sombrio",tip:"Use o Gelo aprendido para derrotar o Tritão Sombrio.",gem:"#9feaff",world:"#31545f",top:"#8cd0df",enemy:"#315f78"},
+ {name:"Aprender Raio",power:"Raio",key:"raio",color:"#f2e64a",boss:null,tip:"Explore a Torre Elétrica e aprenda o Raio.",gem:"#fff36e",world:"#3a3e63",top:"#7880a9",enemy:"#3d466f"},
+ {name:"Boss: Corvo da Tempestade",power:"Raio",key:"raio",color:"#f2e64a",boss:"Corvo da Tempestade",tip:"Use o Raio aprendido para derrotar o Corvo.",gem:"#fff36e",world:"#3a3e63",top:"#7880a9",enemy:"#3d466f"},
+ {name:"Aprender Lua",power:"Lua",key:"lua",color:"#d8b6ff",boss:null,tip:"Explore o Altar Lunar e aprenda o poder da Lua.",gem:"#d8b6ff",world:"#4a315f",top:"#9c74ba",enemy:"#2d1d47"},
+ {name:"Boss: Rei Sombrio",power:"Lua",key:"lua",color:"#d8b6ff",boss:"Rei Sombrio",tip:"Use a Lua aprendida para quebrar a escuridão.",gem:"#d8b6ff",world:"#4a315f",top:"#9c74ba",enemy:"#2d1d47"}
+];
+let powers=[false,false,false,false];
+
+function px(x,y,w,h,c){g.fillStyle=c;g.fillRect(Math.round(x),Math.round(y),w,h)}
+function hit(a,b){return a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y}
+function burst(x,y,c,n=12){for(let i=0;i<n;i++)particles.push({x,y,vx:(Math.random()-.5)*5,vy:(Math.random()-.8)*5,t:30,c})}
+function resetPlayer(){player={x:45,y:390,vx:0,vy:0,w:27,h:38,on:false,dir:1}}
+function buildStage(n){
+ stage=n;resetPlayer();shots=[];enemyShots=[];particles=[];inv=80;paused=false;
+ $("hp").textContent="100";
+ platforms=[{x:0,y:450,w:900,h:50},{x:150,y:370,w:130,h:16},{x:355,y:310,w:130,h:16},{x:575,y:370,w:130,h:16}];
+ crystals=[
+  {x:180,y:330,got:false},{x:390,y:270,got:false},{x:610,y:330,got:false}
+ ];
+ boss={x:730,y:380,w:82,h:70,hp:180,max:180,t:0,weak:n};
+ mode="play";msg.textContent=stages[n].tip;hint.textContent="Vá até o orbe "+stages[n].power+", depois derrote "+stages[n].boss+" usando o poder.";
+}
+function drawPixelHero(x,y,dir=1){
+ if(inv>0&&Math.floor(frame/5)%2===0)return;
+ px(x+5,y+2,16,10,"#e9a56f");px(x+3,y,20,7,"#49332d");
+ px(x+5,y+11,16,12,"#e8bd91");px(x+8,y+15,3,3,"#27314b");px(x+17,y+15,3,3,"#27314b");
+ px(x+3,y+23,20,10,"#5e4b78");px(x,y+25,7,9,"#dfb36a");px(x+18,y+25,8,9,"#dfb36a");
+ px(x+4,y+32,8,4,"#493b38");px(x+16,y+32,8,4,"#493b38");
+ px(x+(dir>0?23:1),y+10,5,20,"#b58ad6");
+}
+function drawBackground(s){
+ let theme=Math.floor(stage/2);
+ let gr=g.createLinearGradient(0,0,0,H);gr.addColorStop(0,"#13091f");gr.addColorStop(1,s.world);g.fillStyle=gr;g.fillRect(0,0,W,H);
+ g.globalAlpha=.65;for(let i=0;i<30;i++){px((i*137)%W,(i*71)%230,2,2,i%4?"#fff":"#bfa0ff")}g.globalAlpha=1;
+ g.fillStyle="#090611";g.beginPath();g.arc(760,85,38,0,7);g.fill();g.fillStyle="#d9c2ef";g.beginPath();g.arc(772,76,38,0,7);g.fill();
+ if(theme===0){
+  g.fillStyle="#2b1722";for(let i=0;i<5;i++){let x=25+i*205;g.beginPath();g.moveTo(x,450);g.lineTo(x+35,250+(i%2)*35);g.lineTo(x+70,450);g.fill()}
+  g.fillStyle="#ff9a55";for(let i=0;i<7;i++)px((i*137+35)%900,380+(i%3)*18,5,18,"#ff8a45");
+ }
+ if(theme===1){
+  g.fillStyle="#dffaff22";for(let i=0;i<9;i++)g.fillRect(i*110,300+(i%3)*18,75,4);
+  for(let i=0;i<6;i++){let x=45+i*165;px(x,318-(i%2)*30,24,132,"#25414e");g.fillStyle="#9feaff";g.beginPath();g.moveTo(x-12,318-(i%2)*30);g.lineTo(x+12,280-(i%2)*30);g.lineTo(x+36,318-(i%2)*30);g.fill()}
+ }
+ if(theme===2){
+  g.fillStyle="#1d1d3b";for(let i=0;i<7;i++){px(i*150,170+(i%3)*34,90,280,"#17172d");px(i*150+18,150+(i%3)*34,54,40,"#252543")}
+  g.strokeStyle="#f2e64a";g.lineWidth=3;for(let i=0;i<5;i++){let x=100+i*190;g.beginPath();g.moveTo(x,0);g.lineTo(x-10,70+(i%2)*30);g.lineTo(x+8,110);g.lineTo(x-4,180);g.stroke()}
+ }
+ if(theme===3){
+  g.fillStyle="#15102b";g.beginPath();g.moveTo(0,450);g.lineTo(0,260);g.lineTo(80,260);g.lineTo(80,210);g.lineTo(170,210);g.lineTo(170,450);g.fill();
+  g.beginPath();g.moveTo(W,450);g.lineTo(W,260);g.lineTo(820,260);g.lineTo(820,210);g.lineTo(730,210);g.lineTo(730,450);g.fill();
+  g.fillStyle="#b58ad6";for(let i=0;i<5;i++){px(40+i*205,230+(i%2)*20,14,220,"#39244d");g.beginPath();g.moveTo(25+i*205,230+(i%2)*20);g.lineTo(47+i*205,190+(i%2)*20);g.lineTo(69+i*205,230+(i%2)*20);g.fill()}
+ }
+ for(let i=0;i<7;i++){let x=30+i*135;if(stage===0||stage===3){px(x,340-(i%2)*25,18,110,"#21142d");px(x-12,300-(i%2)*25,42,34,"#2e1a3d")}}
+ for(const p of platforms){px(p.x,p.y,p.w,p.h,s.world);px(p.x,p.y,p.w,6,s.top)}
+}
+function drawGem(c,s){
+ if(c.got)return;g.fillStyle=s.gem;g.strokeStyle="#fff";g.lineWidth=2;g.beginPath();g.moveTo(c.x,c.y-12);g.lineTo(c.x+9,c.y);g.lineTo(c.x,c.y+12);g.lineTo(c.x-9,c.y);g.closePath();g.fill();g.stroke();
+}
+function drawPowerOrb(s){
+ if(stage%2===1||powers[stage])return;
+ let y=300+Math.sin(frame/20)*8;g.fillStyle=s.color;g.beginPath();g.arc(105,y,25,0,7);g.fill();g.strokeStyle="#fff";g.lineWidth=3;g.beginPath();g.arc(105,y,32+Math.sin(frame/10)*3,0,7);g.stroke();
+ g.fillStyle="#fff";g.textAlign="center";g.font="bold 13px system-ui";g.fillText(s.power,105,y+50);
+}
+function drawBoss(s){
+ let b=boss,x=b.x,y=b.y;
+ let vulnerable=powers[stage]&&Math.floor(b.t/240)%2===1;
+ let c=vulnerable?s.color:b.enemy;
+ if(s.key==="fogo"){px(x+8,y+20,66,50,c);px(x+18,y+4,44,28,c);px(x+20,y+18,8,8,"#fff");px(x+52,y+18,8,8,"#fff");px(x+28,y-12,10,18,"#ff9a55");px(x+48,y-8,12,14,"#ffd166")}
+ if(s.key==="gelo"){px(x+6,y+18,70,52,c);px(x+22,y+2,38,24,c);px(x+24,y+12,8,8,"#fff");px(x+50,y+12,8,8,"#fff");for(let i=0;i<5;i++)px(x+i*16,y-6+(i%2)*5,4,12,"#bdf6ff")}
+ if(s.key==="raio"){px(x+20,y+20,42,50,c);px(x+10,y+8,60,28,c);px(x+0,y+20,26,12,c);px(x+56,y+5,26,20,c);px(x+24,y+14,8,8,"#fff36e");px(x+48,y+14,8,8,"#fff36e");for(let i=0;i<3;i++){px(x+5+i*26,y-12+Math.sin(frame/8+i)*8,5,15,"#fff36e")}}
+ if(s.key==="lua"){px(x+8,y+14,66,56,c);px(x+18,y,46,28,c);px(x+22,y+10,8,8,"#f4eaff");px(x+52,y+10,8,8,"#f4eaff");px(x+25,y-18,8,28,"#d8b6ff");px(x+49,y-18,8,28,"#d8b6ff")}
+ g.fillStyle="#241331";g.fillRect(x-5,y-28,92,8);g.fillStyle="#ff6b7a";g.fillRect(x-3,y-26,88*(b.hp/b.max),4);
+ g.textAlign="center";g.fillStyle="#fff";g.font="bold 13px system-ui";g.fillText(s.boss,x+41,y-36);
+ g.fillStyle=vulnerable?"#ffe8a3":"#b9a9ce";g.fillText(vulnerable?"FRAQUEZA — ATACAR!":"ESQUIVE-SE DOS ATAQUES",x+41,y+b.h+18);
+}
+function bossAttack(s){
+ boss.t++;
+ if(boss.t%90===0){
+  let ang=Math.atan2(player.y+18-(boss.y+30),player.x+13-(boss.x+40));
+  enemyShots.push({x:boss.x+35,y:boss.y+30,vx:Math.cos(ang)*3.4,vy:Math.sin(ang)*3.4,w:13,h:13,t:180,c:s.color});
+ }
+ if(boss.t%180===120){enemyShots.push({x:boss.x+30,y:440,vx:-4,vy:-7,w:18,h:18,t:180,c:s.color})}
+ boss.x=730+Math.sin(boss.t/50)*70;
+}
+function attack(){
+ if(stage<0||attack.cool>frame)return;
+ attack.cool=frame+18;
+ let pair=Math.floor(stage/2);
+ let s=stages[stage],powerX=powers[pair]?s.color:"#fff";
+ shots.push({x:player.dir>0?player.x+player.w:player.x-18,y:player.y+14,vx:player.dir*9,w:18,h:7,t:80,c:powerX});
+ burst(player.x+13,player.y+18,powerX,4);
+}
+attack.cool=0;
+function damage(n){if(inv>0||mode!="play")return;let hp=+$("hp")||100;if(!$("hp").dataset){};hp=Math.max(0,hp-n);inv=70;damageFlash=8;burst(player.x+13,player.y+18,"#ff5577",10);$("hp").textContent=hp;if(hp<=0){mode="lose";msg.textContent="O Reino das Sombras venceu esta tentativa."}}
+function update(){
+ if(paused||mode!="play")return;frame++;
+ let left=keys.has("ArrowLeft")||keys.has("a")||keys.has("A"),right=keys.has("ArrowRight")||keys.has("d")||keys.has("D");
+ player.vx=right?3.6:left?-3.6:0;if(player.vx)player.dir=player.vx>0?1:-1;
+ player.x=Math.max(0,Math.min(W-player.w,player.x+player.vx));
+ let jump=keys.has(" ")||keys.has("ArrowUp")||keys.has("w")||keys.has("W");
+ if(jump&&player.on){player.vy=-11;player.on=false}
+ player.vy=Math.min(12,player.vy+.55);player.y+=player.vy;player.on=false;
+ for(let p of platforms){if(player.x+player.w>p.x&&player.x<p.x+p.w&&player.y+player.h>=p.y&&player.y+player.h-player.vy<=p.y+5&&player.vy>=0){player.y=p.y-p.h;player.vy=0;player.on=true}}
+ if(player.y>H+20){player.x=45;player.y=390;damage(15)}
+ if(keys.has("x")||keys.has("X")||keys.has("k")||keys.has("K"))attack();
+ if(inv>0)inv--;
+ let s=stages[stage];
+ let pair=Math.floor(stage/2);
+ if(stage%2===0&&!powers[pair]&&hit(player,{x:105,y:270,w:48,h:70})){powers[pair]=true;unlocked=Math.max(unlocked,stage+1);burst(105,300,s.color,30);mode="win";msg.textContent="Poder "+s.power+" aprendido! Agora retorne e enfrente "+stages[stage+1].boss+".";powerEl.textContent=powers.filter(Boolean).length}
+ for(let c of crystals){if(!c.got&&Math.hypot(player.x+13-c.x,player.y+16-c.y)<24){c.got=true;crystalCount++;crystalsEl.textContent=crystalCount;burst(c.x,c.y,s.gem,12)}}
+ if(stage%2===1&&powers[pair])bossAttack(s);
+ for(let q of shots){q.x+=q.vx;q.t--;if(stage%2===1&&hit(q,boss)){let pair=Math.floor(stage/2);let vulnerable=powers[pair]&&Math.floor(boss.t/240)%2===1;if(vulnerable){boss.hp-=10}else if(powers[pair]){boss.hp-=3}else{boss.hp-=1}burst(boss.x+40,boss.y+30,q.c,8);q.t=0}}
+ shots=shots.filter(q=>q.t>0&&q.x>-30&&q.x<W+30);
+ for(let q of enemyShots){q.x+=q.vx;q.y+=q.vy;q.t--;if(hit(q,player)){damage(12);q.t=0}}
+ enemyShots=enemyShots.filter(q=>q.t>0&&q.x>-40&&q.y<H+40);
+ for(let p of particles){p.x+=p.vx;p.y+=p.vy;p.vy+=.12;p.t--}particles=particles.filter(p=>p.t>0);
+ if(boss.hp<=0){mode="win";unlocked=Math.max(unlocked,stage+1);msg.textContent=s.boss?" "+s.boss+" derrotado!":"Sala concluída!";hint.textContent="Volte ao lobby e escolha a próxima fase."}
+}
+function drawLobby(){
+ let gr=g.createLinearGradient(0,0,0,H);gr.addColorStop(0,"#180b2b");gr.addColorStop(1,"#070511");g.fillStyle=gr;g.fillRect(0,0,W,H);
+ for(let i=0;i<55;i++){g.globalAlpha=.25+.5*Math.sin(frame/25+i);px((i*173)%W,(i*89)%400,2,2,"#e0c7ff")}g.globalAlpha=1;
+ g.fillStyle="#090611";g.beginPath();g.arc(450,88,52,0,7);g.fill();g.fillStyle="#dfc9ff";g.beginPath();g.arc(465,78,52,0,7);g.fill();
+ g.fillStyle="#10091d";g.beginPath();g.moveTo(0,450);g.lineTo(0,205);g.lineTo(55,205);g.lineTo(55,155);g.lineTo(105,155);g.lineTo(105,205);g.lineTo(150,205);g.lineTo(150,450);g.fill();
+ g.beginPath();g.moveTo(W,450);g.lineTo(W,205);g.lineTo(845,205);g.lineTo(845,155);g.lineTo(795,155);g.lineTo(795,205);g.lineTo(750,205);g.lineTo(750,450);g.fill();
+ g.fillStyle="#2a1638";g.fillRect(150,330,600,120);g.fillStyle="#3b2150";g.fillRect(150,330,600,8);
+ for(let i=0;i<8;i++){px(175+i*78,360,42,90,i%2?"#251335":"#1d102d");px(181+i*78,350,30,12,"#5e3d75")}
+ g.fillStyle="#20112e";g.beginPath();g.arc(450,250,155+Math.sin(frame/30)*5,0,7);g.fill();
+ g.strokeStyle="#a875c7";g.lineWidth=5;g.beginPath();g.ellipse(450,250,180,70,0,0,7);g.stroke();
+ g.fillStyle="#ffb347";for(let i=0;i<4;i++){let x=80+i*247;px(x,330,8,44,"#5a3a24");g.fillStyle="#ffb347";g.beginPath();g.arc(x+4,324,12+Math.sin(frame/12+i)*3,0,7);g.fill();g.fillStyle="#fff1a6";g.beginPath();g.arc(x+4,324,5,0,7);g.fill();g.fillStyle="#ffb347"}
+ g.textAlign="center";g.fillStyle="#fff";g.font="bold 38px system-ui";g.fillText("LOBBY DO REINO SOMBRIO",450,62);
+ g.font="15px system-ui";g.fillStyle="#d7c2eb";g.fillText("Cada fase ensina um poder. Derrote o boss para provar que dominou.",450,88);
+ const nodes=[
+  {x:110,y:225},{x:290,y:225},{x:470,y:225},{x:650,y:225},
+  {x:200,y:330},{x:380,y:330},{x:560,y:330},{x:740,y:330}
+ ];
+ g.setLineDash([8,10]);g.strokeStyle="#8c66ad";g.lineWidth=4;g.beginPath();nodes.forEach((n,i)=>i?g.lineTo(n.x,n.y):g.moveTo(n.x,n.y));g.stroke();g.setLineDash([]);
+ stages.forEach((s,i)=>{
+  let n=nodes[i],locked=i>unlocked,hover=false;
+  g.fillStyle=locked?"#3d3047":"#28163b";g.beginPath();g.arc(n.x,n.y,50,0,7);g.fill();
+  g.strokeStyle=locked?"#5c4b65":s.color;g.lineWidth=4;g.stroke();
+  let pair=Math.floor(i/2);
+  g.fillStyle=s.color;g.font="34px system-ui";g.fillText(i%2===0?["🔥","❄","⚡","🌙"][pair]:["🐺","🐊","🦅","👑"][pair],n.x,n.y-4);
+  g.fillStyle=locked?"#9a8aab":"#fff";g.font="bold 15px system-ui";g.fillText(locked?"🔒 "+(i+1):s.name,n.x,n.y+78);
+  if(!locked){g.fillStyle=s.color;g.font="12px system-ui";g.fillText("Poder: "+s.power,n.x,n.y+96)}
+ });
+ g.fillStyle="#fff";g.font="16px system-ui";g.fillText("Selecione uma fase liberada",450,430);
+ g.fillStyle="#dfbaff";g.fillRect(345,448,210,38);g.fillStyle="#251339";g.font="bold 15px system-ui";g.fillText("Entrar no lobby",450,472);
+}
+function drawIntro(){
+ g.fillStyle="#090513";g.fillRect(0,0,W,H);
+ for(let i=0;i<40;i++){g.globalAlpha=.3+.5*Math.sin(frame/20+i);px((i*173)%W,(i*91)%400,2,2,"#dfc8ff")}g.globalAlpha=1;
+ g.fillStyle="#1d1231";g.fillRect(0,410,W,90);px(0,410,W,6,"#604080");
+ g.fillStyle="#170f24";g.beginPath();g.moveTo(0,410);g.lineTo(0,260);g.lineTo(95,260);g.lineTo(95,210);g.lineTo(170,210);g.lineTo(170,410);g.fill();
+ g.beginPath();g.moveTo(W,410);g.lineTo(W,260);g.lineTo(805,260);g.lineTo(805,210);g.lineTo(730,210);g.lineTo(730,410);g.fill();
+ for(let i=0;i<5;i++){px(205+i*125,330-(i%2)*18,18,80,"#2e1a3e");px(195+i*125,322-(i%2)*18,38,16,"#4a2c60")}
+ g.fillStyle="#080711";g.beginPath();g.arc(450,300,108,0,7);g.fill();
+ g.strokeStyle="#b58ad6";g.lineWidth=10;g.beginPath();g.arc(450,300,108,0,7);g.stroke();
+ g.strokeStyle="#dcbfff";g.lineWidth=3;g.beginPath();g.ellipse(450,300,128,46,0,0,7);g.stroke();
+ g.fillStyle="#ffb347";for(let i=0;i<6;i++){let a=i*Math.PI/3+frame/80,gx=450+Math.cos(a)*118,gy=300+Math.sin(a)*45;g.beginPath();g.arc(gx,gy,3,0,7);g.fill()}
+ g.fillStyle="#090513";g.beginPath();g.arc(450,300,82,0,7);g.fill();
+ g.fillStyle="#cda7ec";g.font="bold 48px system-ui";g.textAlign="center";g.fillText("MUNDO 4",450,100);g.fillStyle="#ffe18a";g.fillText("REINO DAS SOMBRAS",450,150);
+ drawPixelHero(437,414);
+ g.fillStyle="#dfbaff";g.fillRect(330,440,240,42);g.fillStyle="#251339";g.font="bold 16px system-ui";g.fillText("Abrir portão",450,466);
+}
+function drawWin(){
+ g.fillStyle="#160c25";g.fillRect(0,0,W,H);g.fillStyle="#d9b5ff";g.font="bold 44px system-ui";g.textAlign="center";g.fillText(stage===3?"MUNDO CONQUISTADO!":"PODER DOMINADO!",450,150);
+ g.fillStyle="#ffe18a";g.font="22px system-ui";g.fillText(stage===3?"O Rei Sombrio foi derrotado.":"O boss confirmou seu domínio sobre "+stages[stage].power+".",450,210);
+ drawPixelHero(437,390);
+ g.fillStyle="#dfbaff";g.fillRect(330,430,240,42);g.fillStyle="#251339";g.font="bold 16px system-ui";g.fillText(stage===3?"Ver lobby final":"Voltar ao lobby",450,456);
+}
+function drawLose(){
+ g.fillStyle="#140712";g.fillRect(0,0,W,H);g.fillStyle="#ffb3c2";g.font="bold 44px system-ui";g.textAlign="center";g.fillText("A TENTATIVA FALHOU",450,190);
+ g.fillStyle="#dfbaff";g.fillRect(330,330,240,42);g.fillStyle="#251339";g.font="bold 16px system-ui";g.fillText("Tentar novamente",450,356);
+}
+function draw(){
+ frame++;g.textAlign="left";
+ if(mode==="intro"){drawIntro();requestAnimationFrame(draw);return}
+ if(mode==="lobby"){drawLobby();requestAnimationFrame(draw);return}
+ if(mode==="win"){drawWin();requestAnimationFrame(draw);return}
+ if(mode==="lose"){drawLose();requestAnimationFrame(draw);return}
+ let s=stages[stage];drawBackground(s);drawPowerOrb(s);
+ for(let c of crystals)drawGem(c,s);
+ if(stage%2===1)drawBoss(s);
+ if(!paused){
+  update();
+ }else{g.fillStyle="#080511cc";g.fillRect(0,0,W,H);g.fillStyle="#fff";g.textAlign="center";g.font="bold 44px system-ui";g.fillText("PAUSADO",450,250)}
+ for(let q of shots){g.fillStyle=q.c;g.fillRect(q.x,q.y,q.w,q.h)}
+ for(let q of enemyShots){g.fillStyle=q.c;g.beginPath();g.arc(q.x,q.y,7,0,7);g.fill()}
+ for(let p of particles){g.globalAlpha=Math.max(0,p.t/30);g.fillStyle=p.c;g.fillRect(p.x,p.y,4,4)}g.globalAlpha=1;
+ drawPixelHero(player.x,player.y,player.dir);
+ g.fillStyle="#fff";g.font="bold 15px system-ui";g.textAlign="left";g.fillText(s.name,16,25);
+ g.fillStyle="#241331";g.fillRect(16,34,210,7);g.fillStyle="#dfbaff";g.fillRect(16,34,210*(crystals.filter(c=>c.got).length/3),7);
+ requestAnimationFrame(draw);
+}
+function lobbyNodeAt(x,y){
+ const nodes=[
+  {x:110,y:225},{x:290,y:225},{x:470,y:225},{x:650,y:225},
+  {x:200,y:330},{x:380,y:330},{x:560,y:330},{x:740,y:330}
+ ];
+ for(let i=0;i<nodes.length;i++)if(Math.hypot(x-nodes[i].x,y-nodes[i].y)<58)return i;
+ return -1;
+}
+cv.addEventListener("click",e=>{
+ let r=cv.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height;
+ if(mode==="intro"&&x>330&&x<570&&y>440&&y<482){mode="lobby";msg.textContent="Escolha uma fase no lobby.";hint.textContent="O poder de cada fase será necessário no boss.";return}
+ if(mode==="lobby"){let n=lobbyNodeAt(x,y);if(n>=0&&n<=unlocked)buildStage(n);return}
+ if(mode==="win"&&x>330&&x<570&&y>430&&y<472){mode="lobby";msg.textContent="Boss derrotado. Escolha a próxima fase.";return}
+ if(mode==="lose"&&x>330&&x<570&&y>330&&y<372)buildStage(stage);
+});
+window.addEventListener("keydown",e=>{
+ if(mode==="intro"&&(e.key==="Enter"||e.key===" ")){mode="lobby";msg.textContent="Escolha uma fase no lobby.";return}
+ if(mode==="lobby"&&(e.key==="Enter"||e.key===" ")){buildStage(0);return}
+ if(["ArrowLeft","ArrowRight","ArrowUp"," "].includes(e.key))e.preventDefault();
+ keys.add(e.key);
+});
+window.addEventListener("keyup",e=>keys.delete(e.key));
+document.querySelectorAll("[data-key]").forEach(btn=>{let k={left:"ArrowLeft",right:"ArrowRight",up:"ArrowUp",atk:"x"}[btn.dataset.key];btn.onpointerdown=e=>{e.preventDefault();keys.add(k)};["pointerup","pointerleave","pointercancel"].forEach(ev=>btn.addEventListener(ev,()=>keys.delete(k)))});
+$("restart").onclick=()=>{stage=-1;unlocked=0;powers=[false,false,false,false];crystalCount=0;crystalsEl.textContent="0";powerEl.textContent="0";mode="lobby";paused=false;msg.textContent="Lobby do Mundo 4.";hint.textContent="Escolha uma fase liberada.";$("pause").textContent="Pausar"};
+$("pause").onclick=()=>{if(mode==="play"){paused=!paused;$("pause").textContent=paused?"Continuar":"Pausar"}};
+resetPlayer();draw();
+})();
+</script>
+</body>
+</html>
