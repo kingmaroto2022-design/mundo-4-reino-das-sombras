@@ -201,15 +201,14 @@ function update(){
 }
 function drawLobby(){
  let gr=g.createLinearGradient(0,0,0,H);gr.addColorStop(0,"#180b2b");gr.addColorStop(1,"#070511");g.fillStyle=gr;g.fillRect(0,0,W,H);
- for(let i=0;i<55;i++){g.globalAlpha=.25+.5*Math.sin(frame/25+i);px((i*173)%W,(i*89)%400,2,2,"#e0c7ff")}g.globalAlpha=1;
- g.fillStyle="#090611";g.beginPath();g.arc(450,88,52,0,7);g.fill();g.fillStyle="#dfc9ff";g.beginPath();g.arc(465,78,52,0,7);g.fill();
- g.fillStyle="#10091d";g.beginPath();g.moveTo(0,450);g.lineTo(0,205);g.lineTo(55,205);g.lineTo(55,155);g.lineTo(105,155);g.lineTo(105,205);g.lineTo(150,205);g.lineTo(150,450);g.fill();
- g.beginPath();g.moveTo(W,450);g.lineTo(W,205);g.lineTo(845,205);g.lineTo(845,155);g.lineTo(795,155);g.lineTo(795,205);g.lineTo(750,205);g.lineTo(750,450);g.fill();
- g.fillStyle="#2a1638";g.fillRect(150,330,600,120);g.fillStyle="#3b2150";g.fillRect(150,330,600,8);
- for(let i=0;i<8;i++){px(175+i*78,360,42,90,i%2?"#251335":"#1d102d");px(181+i*78,350,30,12,"#5e3d75")}
- g.fillStyle="#20112e";g.beginPath();g.arc(450,250,155+Math.sin(frame/30)*5,0,7);g.fill();
- g.strokeStyle="#a875c7";g.lineWidth=5;g.beginPath();g.ellipse(450,250,180,70,0,0,7);g.stroke();
- g.fillStyle="#ffb347";for(let i=0;i<4;i++){let x=80+i*247;px(x,330,8,44,"#5a3a24");g.fillStyle="#ffb347";g.beginPath();g.arc(x+4,324,12+Math.sin(frame/12+i)*3,0,7);g.fill();g.fillStyle="#fff1a6";g.beginPath();g.arc(x+4,324,5,0,7);g.fill();g.fillStyle="#ffb347"}
+ for(let i=0;i<70;i++){g.globalAlpha=.25+.55*Math.sin(frame/22+i);px((i*137)%W,(i*89)%390,i%9?2:3,i%9?2:3,i%5?"#e2d1ff":"#fff")}g.globalAlpha=1;
+ g.fillStyle="#090611";g.beginPath();g.arc(450,78,54,0,7);g.fill();g.fillStyle="#eddaff";g.beginPath();g.arc(466,67,54,0,7);g.fill();
+ g.fillStyle="#c4a8d8";g.beginPath();g.arc(445,56,7,0,7);g.arc(480,88,5,0,7);g.fill();
+ g.fillStyle="#10091d";g.beginPath();g.moveTo(0,450);g.lineTo(0,245);g.lineTo(52,245);g.lineTo(52,186);g.lineTo(92,186);g.lineTo(92,245);g.lineTo(148,245);g.lineTo(148,450);g.fill();
+ g.beginPath();g.moveTo(W,450);g.lineTo(W,245);g.lineTo(848,245);g.lineTo(848,186);g.lineTo(808,186);g.lineTo(808,245);g.lineTo(752,245);g.lineTo(752,450);g.fill();
+ g.fillStyle="#271937";g.fillRect(0,420,W,80);px(0,420,W,6,"#604080");
+ for(let i=0;i<10;i++){px(30+i*92,390-(i%3)*18,18,48,"#302042");px(16+i*92,378-(i%3)*18,46,18,"#402a56")}
+ g.fillStyle="#ffb347";for(let i=0;i<5;i++){let x=80+i*185;px(x,382,8,38,"#5a3a24");g.fillStyle="#ffb347";g.beginPath();g.arc(x+4,376,12+Math.sin(frame/12+i)*3,0,7);g.fill();g.fillStyle="#fff1a6";g.beginPath();g.arc(x+4,376,5,0,7);g.fill();g.fillStyle="#ffb347"}
  g.textAlign="center";g.fillStyle="#fff";g.font="bold 38px system-ui";g.fillText("LOBBY DO REINO SOMBRIO",450,62);
  g.font="15px system-ui";g.fillStyle="#d7c2eb";g.fillText("Cada fase ensina um poder. Derrote o boss para provar que dominou.",450,88);
  const nodes=[
